@@ -84,9 +84,10 @@ with st.sidebar:
                 loader = PyPDFLoader(temp_path)
                 docs = loader.load()
 
-                # Explicitly stamp the actual file name into metadata
+                # Fix 1: Convert 0-indexed page numbers to 1-indexed human page numbers
                 for doc in docs:
                     doc.metadata["source"] = uploaded_file.name
+                    doc.metadata["page"] = doc.metadata.get("page", 0) + 1
 
                 new_docs.extend(docs)
                 os.remove(temp_path)
@@ -98,6 +99,15 @@ with st.sidebar:
                     chunk_size=1000, chunk_overlap=150
                 )
                 splits = text_splitter.split_documents(new_docs)
+
+                # Fix 2: Inject Document Name and Page Number directly into searchable text
+                for split in splits:
+                    source_name = split.metadata.get("source", "Unknown Document")
+                    page_num = split.metadata.get("page", "N/A")
+                    split.page_content = (
+                        f"[Document: {source_name} | Page: {page_num}]\n"
+                        f"{split.page_content}"
+                    )
 
                 if st.session_state.vectorstore is None:
                     st.session_state.vectorstore = Chroma.from_documents(
@@ -162,12 +172,15 @@ history_aware_retriever = create_history_aware_retriever(
     llm, retriever, contextualize_q_prompt
 )
 
+# Fix 3: Explicitly tell the LLM to trust the injected context and headers
 system_prompt = (
     "You are a helpful assistant for question-answering tasks over uploaded PDF documents. "
     "The user has uploaded PDF files, and the relevant extracts from those files are provided "
     "below in the context. Always treat the provided context as coming directly from the "
     "user's uploaded documents.\n\n"
-    "Use the following pieces of retrieved context to answer the question. "
+    "Each context chunk starts with a header like '[Document: filename | Page: X]'. "
+    "Use this header information to distinguish between multiple documents and answer questions "
+    "about specific pages accurately. "
     "If you don't know the answer based on the context, say that you don't know. "
     "Use four sentences maximum and keep the answer concise.\n\n"
     "{context}"
@@ -235,4 +248,3 @@ if user_input := st.chat_input("Ask a question about your documents..."):
                     )
                 else:
                     st.error(f"⚠️ An unexpected error occurred: `{error_msg}`")
-
