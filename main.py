@@ -163,11 +163,13 @@ history_aware_retriever = create_history_aware_retriever(
 )
 
 system_prompt = (
-    "You are a helpful assistant for question-answering tasks. "
-    "Use the following pieces of retrieved context to answer "
-    "the question. If you don't know the answer, say that you "
-    "don't know. Use four sentences maximum and keep the "
-    "answer concise.\n\n"
+    "You are a helpful assistant for question-answering tasks over uploaded PDF documents. "
+    "The user has uploaded PDF files, and the relevant extracts from those files are provided "
+    "below in the context. Always treat the provided context as coming directly from the "
+    "user's uploaded documents.\n\n"
+    "Use the following pieces of retrieved context to answer the question. "
+    "If you don't know the answer based on the context, say that you don't know. "
+    "Use four sentences maximum and keep the answer concise.\n\n"
     "{context}"
 )
 qa_prompt = ChatPromptTemplate.from_messages(
