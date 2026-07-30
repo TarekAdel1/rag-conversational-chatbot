@@ -84,7 +84,7 @@ with st.sidebar:
                 loader = PyPDFLoader(temp_path)
                 docs = loader.load()
 
-                # Fix 1: Convert 0-indexed page numbers to 1-indexed human page numbers
+                # Convert 0-indexed page numbers to 1-indexed human page numbers
                 for doc in docs:
                     doc.metadata["source"] = uploaded_file.name
                     doc.metadata["page"] = doc.metadata.get("page", 0) + 1
@@ -100,7 +100,7 @@ with st.sidebar:
                 )
                 splits = text_splitter.split_documents(new_docs)
 
-                # Fix 2: Inject Document Name and Page Number directly into searchable text
+                # Inject Document Name and Page Number directly into searchable text
                 for split in splits:
                     source_name = split.metadata.get("source", "Unknown Document")
                     page_num = split.metadata.get("page", "N/A")
@@ -116,6 +116,17 @@ with st.sidebar:
                 else:
                     st.session_state.vectorstore.add_documents(splits)
             st.success(f"Indexed {len(uploaded_files)} file(s) successfully!")
+
+    st.divider()
+    
+    # Document Scope Selector (Filter search to one specific PDF or All)
+    st.subheader("🎯 Search Scope")
+    document_names = ["All Documents"] + sorted(list(st.session_state.processed_files))
+    selected_doc = st.selectbox(
+        "Choose document to search:",
+        options=document_names,
+        help="Select a specific document to isolate your questions, or search across all uploaded files."
+    )
 
     st.divider()
     with st.expander("Session Info"):
@@ -148,10 +159,14 @@ if st.session_state.vectorstore is None:
 # --- Build LCEL Chains ---
 llm = ChatGroq(groq_api_key=api_key, model_name="llama-3.1-8b-instant")
 
-# MMR Retrieval to ensure chunks from ALL uploaded PDFs are retrieved
+# Dynamically configure retrieval filters based on selected search scope
+search_kwargs = {"k": 6, "fetch_k": 20}
+if selected_doc != "All Documents":
+    search_kwargs["filter"] = {"source": selected_doc}
+
 retriever = st.session_state.vectorstore.as_retriever(
     search_type="mmr",
-    search_kwargs={"k": 6, "fetch_k": 20},
+    search_kwargs=search_kwargs,
 )
 
 contextualize_q_system_prompt = (
@@ -172,7 +187,6 @@ history_aware_retriever = create_history_aware_retriever(
     llm, retriever, contextualize_q_prompt
 )
 
-# Fix 3: Explicitly tell the LLM to trust the injected context and headers
 system_prompt = (
     "You are a helpful assistant for question-answering tasks over uploaded PDF documents. "
     "The user has uploaded PDF files, and the relevant extracts from those files are provided "
